@@ -267,9 +267,7 @@ const ackHtml = `<div class="big-msg" style="color:#2f7de1">✅ Đã ghi nhận 
 function renderHome() {
   const hall = hallData[hallLevel];
   $('#app').innerHTML = head + `<div class="card"><div class="home">
-    <button class="green" id="m-st">🎒<br>Tham gia</button><button id="m-gv">🏠<br>Tạo phòng</button></div>
-    <div class="hint">💡 <b>Tham gia:</b> luyện tập tự do ngay hoặc chọn một phòng thi đấu đang mở.<br>
-    <b>Tạo phòng</b> (giáo viên): nhập mã quản trị mặc định <b>000000</b>.</div></div>
+    <button class="green" id="m-st">🎒<br>Tham gia</button><button id="m-gv">🏠<br>Tạo phòng</button></div></div>
     <div class="card"><h2>🏅 Bảng xếp hạng</h2><div class="row" style="margin-bottom:8px">${LEVELS.map(l => `<button class="${l === hallLevel ? '' : 'grey'}" data-hl="${esc(l)}" style="min-height:44px;padding:8px 14px;font-size:17px">${esc(l)}</button>`).join('')}</div>
     ${hall ? rankTable(hall, savedName(), 10) : '<p class="muted">Đang tải…</p>'}</div>`;
 }
@@ -337,7 +335,10 @@ function roomCard(r) {
   return `<div class="card qr" style="text-align:center;margin:0"><div style="font-size:clamp(22px,4vw,30px);font-weight:900;color:#d98a00">${esc(roomTitle(r))}</div>
     <div>${r.code ? '🔒 PIN: <b>' + esc(r.code) + '</b>' : '🔓 Không cần PIN'} · <span class="muted">${esc(sttLabel(r.status))}</span></div>${qrSvg(url, 4)}
     <div style="word-break:break-all;font-size:14px"><a href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a></div>
-    <button class="green" data-resume="${esc(r.pin)}" style="margin-top:8px">🎛 Điều khiển phòng</button></div>`;
+    <div class="row" style="justify-content:center;margin-top:8px"><button class="green" data-resume="${esc(r.pin)}">🎛 Điều khiển</button>
+    <button class="orange" data-newpin="${esc(r.pin)}">${r.code ? '🔄 Đổi PIN' : '🔑 Tạo PIN'}</button>
+    ${r.code ? `<button class="grey" data-clrpin="${esc(r.pin)}">🔓 Bỏ PIN</button>` : ''}
+    <button class="red" data-del="${esc(r.pin)}">🗑 Xóa</button></div></div>`;
 }
 function curRoomLabel() { const r = rooms.find(x => x.pin === S.pin); return r ? roomTitle(r) + (r.code ? ' · 🔒 PIN ' + r.code : ' · 🔓 không cần PIN') : S.level; }
 function renderTeacher() {
@@ -457,6 +458,22 @@ document.addEventListener('click', ev => {
   });
   else if (t.id === 'reload') guarded(async () => { await loadRooms(); });
   else if (t.id === 'back-rooms') guarded(async () => { closeMqtt(); S = null; pin = ''; await loadRooms(); });
+  else if (t.dataset.newpin) guarded(async () => {
+    const j = await api({ action: 'setcode', admin, pin: t.dataset.newpin, mode: 'new' });
+    if (!j.ok) { err = j.error; return; }
+    await loadRooms(); info = '🔑 PIN mới của phòng: ' + j.code;
+  });
+  else if (t.dataset.clrpin) guarded(async () => {
+    const j = await api({ action: 'setcode', admin, pin: t.dataset.clrpin, mode: 'clear' });
+    if (!j.ok) { err = j.error; return; }
+    await loadRooms(); info = '🔓 Đã bỏ PIN, phòng không cần PIN nữa';
+  });
+  else if (t.dataset.del) guarded(async () => {
+    if (!confirm('Xóa phòng này cùng toàn bộ dữ liệu lượt chơi của phòng? Không khôi phục được.')) return;
+    const j = await api({ action: 'reset', admin, pin: t.dataset.del });
+    if (!j.ok) { err = j.error; return; }
+    await loadRooms(); info = '🗑 Đã xóa phòng';
+  });
   else if (t.dataset.resume) guarded(async () => { renderTeacher.fx = false; enterRoom(t.dataset.resume); await refresh(); });
   else if (t.id === 'nx') guarded(async () => {
     const act = S.status === 'lobby' ? 'start' : 'next';

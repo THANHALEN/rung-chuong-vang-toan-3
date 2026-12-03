@@ -193,7 +193,7 @@ function doPost(e) {
     ensureSheets_();
     var d = JSON.parse(e.postData.contents);
     var fn = {
-      rooms: rooms_, create: create_, start: start_, next: next_, end: end_, reset: reset_, dump: dump_, setadmin: setadmin_,
+      rooms: rooms_, create: create_, setcode: setcode_, start: start_, next: next_, end: end_, reset: reset_, dump: dump_, setadmin: setadmin_,
       join: join_, answer: answer_, solo_start: soloStart_, solo_answer: soloAnswer_, solo_next: soloNext_
     }[d.action];
     if (!fn) return json_({ ok: false, error: 'Lệnh không hợp lệ' });
@@ -270,6 +270,17 @@ function create_(d) {
   sh.getRange(sh.getLastRow() + 1, 1, 1, 10).setNumberFormat('@');
   sh.appendRow([id, d.level, 'lobby', -1, JSON.stringify(ids), 0, now, now, 0, code]);
   return { ok: true, pin: id, code: code, state: state_(id) };
+}
+
+// Give a room a fresh random 4-digit PIN (mode 'new') or remove its PIN (mode 'clear').
+function setcode_(d) {
+  if (!isAdmin_(d)) return deny_();
+  var room = roomRow_(pinStr_(d.pin)); if (!room) return { ok: false, error: 'Không tìm thấy phòng' };
+  var code = d.mode === 'clear' ? '' : String(1000 + Math.floor(Math.random() * 9000));
+  var cell = ss_().getSheetByName('Rooms').getRange(room.row, 10);
+  cell.setNumberFormat('@'); cell.setValue(code);
+  invalidate_(room.pin);
+  return { ok: true, code: code };
 }
 
 function saveRoom_(room) {

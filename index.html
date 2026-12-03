@@ -186,9 +186,9 @@ async function soloNext(retry) {
 setInterval(() => {
   if (P && P.status === 'playing') {
     if (!P.timeUp && paintTimer(P) <= 0) { P.timeUp = true; render(); }
-    if ((P.answered || P.timeUp) && autoIdx !== P.qIndex) {     // move on 3 seconds after answering / time up
-      autoIdx = P.qIndex; const k = P.qIndex;
-      setTimeout(() => { if (P && P.status === 'playing' && P.qIndex === k) soloNext(true).catch(e => console.warn(e)); }, GAP_MS);
+    if ((P.answered || P.timeUp) && autoIdx !== P.qIndex) {     // answered: next question at once; time up unanswered: after 3 seconds
+      autoIdx = P.qIndex; const k = P.qIndex, wait = P.answered ? 0 : GAP_MS;
+      setTimeout(() => { if (P && P.status === 'playing' && P.qIndex === k) soloNext(true).catch(e => console.warn(e)); }, wait);
     }
   } else if (S && !P) {
     const q = S.status === 'question';
@@ -296,7 +296,7 @@ function renderPractice() {
       <div class="card"><div class="row" style="justify-content:space-between">${lvBadge(q.level)}<span>Câu ${v.qIndex + 1}/${v.total}</span><span id="tm"></span></div>
       <div class="timer"><div id="bar"></div></div><div class="qtext">${esc(q.text)}</div>${optsHtml(q, v.answered ? v.choice : '', closed)}
       ${v.answered ? ackHtml : (v.timeUp ? `<div class="big-msg muted">⏰ Hết giờ!</div>` : '')}
-      ${closed ? `<p class="muted" style="text-align:center">${v.qIndex + 1 < v.total ? 'Chuyển sang câu tiếp theo sau 3 giây…' : 'Sắp có kết quả…'}</p>` : ''}</div>`;
+      ${v.timeUp && !v.answered ? `<p class="muted" style="text-align:center">${v.qIndex + 1 < v.total ? 'Chuyển sang câu tiếp theo sau 3 giây…' : 'Sắp có kết quả…'}</p>` : ''}</div>`;
   }
   A.innerHTML = (v.status === 'done' ? '' : `<button class="link" id="home">← Thoát luyện tập</button>`) + head + body + `<div class="status">${err ? esc(err) : '✅ Điểm được lưu tự động trên Google Sheet'}</div>`;
 }

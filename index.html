@@ -296,7 +296,8 @@ function renderStudent() {
   let body = '';
   const top = `<div class="row" style="justify-content:space-between"><b>👤 ${esc(myName)}</b><span>Câu ${Math.min(S.qIndex + 1, S.total)}/${S.total}</span></div>`;
   if (S.status === 'lobby') {
-    body = `<div class="card"><div class="big-msg">⏳ Chờ thầy cô bắt đầu…</div><p class="muted" style="text-align:center">Cấp độ: ${esc(S.level)} · Đã có ${S.players.length} bạn</p></div>`;
+    body = `<div class="card"><div class="big-msg">⏳ Chờ thầy cô bắt đầu…</div><p class="muted" style="text-align:center">Cấp độ: ${esc(S.level)} · Đã có ${S.players.length} bạn</p>
+      <button class="big orange" id="st-start">▶ Bắt đầu (cần mã quản trị)</button></div>`;
   } else if (S.status === 'question') {
     const picked = me.answered ? me.choice : (mine && mine.q === S.qIndex ? mine.c : '');
     body = `<div class="card"><div class="row" style="justify-content:space-between">${lvBadge(q.level)}<span>Câu ${S.qIndex + 1}/${S.total}</span><span id="tm"></span></div>
@@ -396,15 +397,13 @@ function startModal() {
     <button class="big green" id="start-ok">Bắt đầu</button><button class="big grey" id="start-cancel">Huỷ</button><div class="err">${esc(startErr)}</div></div></div>`;
 }
 function render() {
-  if (!mode) return renderHome();
-  if (mode === 'teacher') {
-    const keep = $('#sc') ? $('#sc').value : '';           // keep what the teacher is typing across auto-refreshes
-    renderTeacher();
-    if (startFor) { $('#app').insertAdjacentHTML('beforeend', startModal()); const el = $('#sc'); el.value = keep; el.focus(); }
-    return;
-  }
-  if (P) return renderPractice();
-  return renderStudent();
+  const keep = $('#sc') ? $('#sc').value : '';           // keep what is being typed across auto-refreshes
+  if (startFor && S && S.pin === startFor && S.status !== 'lobby') startFor = null;   // someone already started it
+  if (!mode) renderHome();
+  else if (mode === 'teacher') renderTeacher();
+  else if (P) renderPractice();
+  else renderStudent();
+  if (startFor && mode) { $('#app').insertAdjacentHTML('beforeend', startModal()); const el = $('#sc'); el.value = keep; el.focus(); }
 }
 
 /* ---------- actions ---------- */
@@ -414,7 +413,7 @@ async function guarded(fn) {
   busy = false; render();
 }
 function enterRoom(p) { pin = String(p); connectMqtt(); }
-function leave() { closeMqtt(); S = null; P = null; pin = ''; mine = null; err = ''; info = ''; mode = null; autoIdx = -1; joinSel = null; linkRoom = ''; loadHall(hallLevel); }
+function leave() { closeMqtt(); S = null; P = null; pin = ''; mine = null; err = ''; info = ''; mode = null; autoIdx = -1; joinSel = null; startFor = null; startErr = ''; linkRoom = ''; loadHall(hallLevel); }
 async function loadRooms() { const r = await api({ action: 'rooms', admin }); if (r.ok) { rooms = r.rooms; sheetUrl = r.sheetUrl || sheetUrl; } }
 
 document.addEventListener('click', ev => {
@@ -470,6 +469,7 @@ document.addEventListener('click', ev => {
   });
   else if (t.id === 'reload') guarded(async () => { await loadRooms(); });
   else if (t.id === 'back-rooms') guarded(async () => { closeMqtt(); S = null; pin = ''; await loadRooms(); });
+  else if (t.id === 'st-start') { startFor = pin; startErr = ''; render(); }
   else if (t.dataset.start) { startFor = t.dataset.start; startErr = ''; render(); }
   else if (t.id === 'start-cancel') { startFor = null; startErr = ''; render(); }
   else if (t.id === 'start-ok') guarded(async () => {
@@ -478,8 +478,9 @@ document.addEventListener('click', ev => {
     const id = startFor;
     const j = await api({ action: 'start', admin: code, pin: id });
     if (!j.ok) { startErr = j.error; return; }
-    startFor = null; startErr = ''; renderTeacher.fx = false; enterRoom(id);
-    setTimeout(() => signal('q'), 1500); await refresh();
+    startFor = null; startErr = ''; renderTeacher.fx = false;
+    if (pin !== id) { enterRoom(id); setTimeout(() => signal('q'), 1500); } else signal('q');
+    await refresh();
   });
   else if (t.dataset.newpin) guarded(async () => {
     const j = await api({ action: 'setcode', admin, pin: t.dataset.newpin, mode: 'new' });

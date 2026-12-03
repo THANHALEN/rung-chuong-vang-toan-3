@@ -5,9 +5,9 @@ var SH = {
   Players: ['PIN', 'Name', 'Score', 'LastQ', 'LastChoice', 'LastPoints', 'LastCorrect', 'Joined'],
   Answers: ['PIN', 'Name', 'QIndex', 'QID', 'Choice', 'Correct', 'Points', 'ElapsedMs', 'Time'],
   Leaderboard: ['PIN', 'Rank', 'Name', 'Score', 'Updated'],
-  Practice: ['Name', 'Level', 'QuestionIds', 'QIndex', 'QStart', 'Score', 'Status', 'Choice', 'Points', 'Correct', 'Updated']
+  Practice: ['Name', 'Level', 'QuestionIds', 'QIndex', 'QStart', 'Score', 'Status', 'Choice', 'Points', 'Correct', 'Updated', 'Log']
 };
-var REVEAL = 12;            // seconds the answer/explanation/leaderboard stays up between questions
+var REVEAL = 3;             // seconds between two questions (no answers are shown during the game)
 var DEFAULT_ADMIN = '000000';
 var BASE = { 'Dễ': 500, 'Trung bình': 1000, 'Khó': 1500 };
 var SECS = { 'Dễ': 20, 'Trung bình': 30, 'Khó': 45 };
@@ -17,7 +17,7 @@ function ss_() { return SpreadsheetApp.getActive(); }
 
 function ensureSheets_() {
   var cache = CacheService.getScriptCache();
-  if (cache.get('init2')) return;
+  if (cache.get('init3')) return;
   var ss = ss_();
   Object.keys(SH).forEach(function (name) {
     var sh = ss.getSheetByName(name);
@@ -32,7 +32,8 @@ function ensureSheets_() {
   var def = ss.getSheetByName('Sheet1') || ss.getSheetByName('Trang tính1');
   if (def && ss.getSheets().length > 1 && def.getLastRow() === 0) ss.deleteSheet(def);
   ss.getSheetByName('Rooms').getRange(1, 1, 1, SH.Rooms.length).setValues([SH.Rooms]);
-  cache.put('init2', '1', 21600);
+  ss.getSheetByName('Practice').getRange(1, 1, 1, SH.Practice.length).setValues([SH.Practice]);
+  cache.put('init3', '1', 21600);
 }
 
 function rows_(name) {
@@ -85,7 +86,7 @@ function bundle_(pin) {
 }
 function invalidate_(pin) { CacheService.getScriptCache().remove('b_' + pin); }
 
-// Live room runs on a fixed timeline from room.start: [question secs][REVEAL secs] per question.
+// Live room runs on a fixed timeline from room.start: [question secs][REVEAL secs gap] per question.
 function timeline_(room, now) {
   if (room.status === 'lobby') return { phase: 'lobby', qIndex: -1 };
   if (room.status === 'ended') return { phase: 'ended', qIndex: room.ids.length };
@@ -93,7 +94,7 @@ function timeline_(room, now) {
   for (var i = 0; i < room.ids.length; i++) {
     var qEnd = t + SECS[Q[room.ids[i]].level] * 1000, rEnd = qEnd + REVEAL * 1000;
     if (now < qEnd) return { phase: 'question', qIndex: i, qStart: t, phaseEnd: qEnd };
-    if (now < rEnd) return { phase: 'reveal', qIndex: i, qStart: t, phaseEnd: rEnd };
+    if (now < rEnd) return { phase: 'gap', qIndex: i, qStart: t, phaseEnd: rEnd };
     t = rEnd;
   }
   return { phase: 'ended', qIndex: room.ids.length };
@@ -106,55 +107,62 @@ function ranked_(players) {
   return arr;
 }
 
+function isTrue_(v) { return v === true || v === 'TRUE'; }
+
+// Per-question review for one player: what they chose, whether it was right, the correct answer + explanation.
+function reviewOf_(ids, byQ) {
+  var Q = questions_();
+  return ids.map(function (id, i) {
+    var q = Q[id], a = byQ[i];
+    return { n: i + 1, text: q.text, right: q.correct, rightText: q.opts['ABCD'.indexOf(q.correct)], explain: q.explain,
+             choice: a ? a.choice : '', correct: a ? a.correct : false, points: a ? a.points : 0 };
+  });
+}
+
 function state_(pin, name) {
   var now = Date.now(), b = bundle_(pin);
   if (!b) return { ok: false, error: 'Không tìm thấy phòng' };
-  var room = b.room, Q = questions_(), tl = timeline_(room, now), ph = tl.phase, qi = tl.qIndex;
+  var room = b.room, Q = questions_(), tl = timeline_(room, now), ph = tl.phase, qi = tl.qIndex, ended = ph === 'ended';
   var ranking = ranked_(b.players);
   var out = {
-    ok: true, now: now, pin: pin, level: room.level, status: ph, qIndex: qi, total: room.ids.length, phaseEnd: tl.phaseEnd || 0, revealSecs: REVEAL,
-    players: ranking.map(function (p) { return { name: p.name, score: p.score, rank: p.rank }; })
+    ok: true, now: now, pin: pin, level: room.level, status: ph, qIndex: qi, total: room.ids.length, phaseEnd: tl.phaseEnd || 0, gapSecs: REVEAL,
+    // scores and ranks stay hidden until the game is over
+    players: ranking.map(function (p) { return ended ? { name: p.name, score: p.score, rank: p.rank } : { name: p.name }; })
   };
-  if (ph === 'question' || ph === 'reveal') {
+  if (ph === 'question' || ph === 'gap') {
     var q = Q[room.ids[qi]];
     out.question = { level: q.level, text: q.text, opts: q.opts, secs: SECS[q.level], start: tl.qStart, base: BASE[q.level] };
     out.answeredCount = b.players.filter(function (p) { return p.lastQ === qi; }).length;
-    if (ph === 'reveal') {
-      out.question.correct = q.correct; out.question.explain = q.explain;
-      var cnt = { A: 0, B: 0, C: 0, D: 0 };
-      b.players.forEach(function (p) { if (p.lastQ === qi && cnt[p.lastChoice] !== undefined) cnt[p.lastChoice]++; });
-      out.counts = cnt;
-    }
   }
-  if (ph === 'ended') out.top = ranking.slice(0, 10).map(function (p) { return { name: p.name, score: p.score, rank: p.rank }; });
+  var mineAns = {}, stats = null;
+  if (ended) {
+    out.top = ranking.slice(0, 10).map(function (p) { return { name: p.name, score: p.score, rank: p.rank }; });
+    var ans = rows_('Answers').filter(function (r) { return pinStr_(r[0]) === pin; });
+    stats = room.ids.map(function (id, i) { return { n: i + 1, text: Q[id].text, answered: 0, correct: 0 }; });
+    ans.forEach(function (r) {
+      var i = Number(r[2]); if (!stats[i]) return;
+      stats[i].answered++; if (isTrue_(r[5])) stats[i].correct++;
+      if (name && String(r[1]).toLowerCase() === String(name).toLowerCase()) mineAns[i] = { choice: String(r[4]), correct: isTrue_(r[5]), points: Number(r[6]) };
+    });
+    out.qstats = stats;
+  }
   if (name) {
     var me = ranking.filter(function (p) { return p.name.toLowerCase() === String(name).toLowerCase(); })[0];
     if (me) {
-      var ans = me.lastQ === qi && qi >= 0;
-      out.me = { name: me.name, score: me.score, rank: me.rank, answered: ans, choice: ans ? me.lastChoice : '', correct: ans ? me.lastCorrect : false, points: ans ? me.lastPoints : 0 };
+      out.me = { name: me.name, answered: me.lastQ === qi && qi >= 0, choice: me.lastQ === qi && qi >= 0 ? me.lastChoice : '' };
+      if (ended) { out.me.score = me.score; out.me.rank = me.rank; out.me.results = reviewOf_(room.ids, mineAns); }
     }
   }
   return out;
 }
 
-// Reads never wait: Leaderboard tab is brought up to date lazily when a reveal/ended phase is first seen.
+// Reads never wait: Leaderboard tab + Hall of fame are brought up to date lazily the first time 'ended' is seen.
 function maybeFinalize_(pin) {
   var b = bundle_(pin); if (!b || b.room.status === 'lobby') return;
-  var tl = timeline_(b.room, Date.now());
-  var need = tl.phase === 'ended' ? b.room.ids.length : tl.phase === 'reveal' ? tl.qIndex + 1 : 0;
-  if (need <= b.room.lbq) return;
+  if (timeline_(b.room, Date.now()).phase !== 'ended' || b.room.lbq >= b.room.ids.length) return;
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(3000)) return;
-  try {
-    var room = roomRow_(pin);
-    if (room && room.lbq < need) {
-      writeLeaderboard_(pin);
-      var sh = ss_().getSheetByName('Rooms');
-      sh.getRange(room.row, 9).setValue(need);
-      if (need >= room.ids.length) sh.getRange(room.row, 3).setValue('ended');
-      invalidate_(pin);
-    }
-  } finally { lock.releaseLock(); }
+  try { finalizeLocked_(pin); } finally { lock.releaseLock(); }
 }
 
 function doGet(e) {
@@ -211,9 +219,14 @@ function setadmin_(d) {
 
 function rooms_(d) {
   if (!isAdmin_(d)) return deny_();
-  var rs = rows_('Rooms').map(function (r) { return { pin: pinStr_(r[0]), level: r[1], status: r[2], created: Number(r[6]) }; });
+  var now = Date.now();
+  var rs = rows_('Rooms').map(function (r) {
+    var room = { status: r[2], start: Number(r[5]), ids: JSON.parse(r[4]) };
+    var ph = timeline_(room, now).phase;
+    return { pin: pinStr_(r[0]), level: r[1], status: ph, created: Number(r[6]) };
+  });
   rs.sort(function (a, b) { return b.created - a.created; });
-  return { ok: true, rooms: rs.slice(0, 5), sheetUrl: ss_().getUrl() };
+  return { ok: true, rooms: rs.slice(0, 30), sheetUrl: ss_().getUrl() };
 }
 
 function shuffle_(a) {
@@ -237,7 +250,13 @@ function create_(d) {
   var ids = pickIds_(d.level, false);
   if (!ids.length) throw new Error('Chưa có câu hỏi');
   var used = {}; rows_('Rooms').forEach(function (r) { used[pinStr_(r[0])] = 1; });
-  var pin; do { pin = pinStr_(1000 + Math.floor(Math.random() * 9000)); } while (used[pin]);
+  var pin = String(d.pin || '').trim();
+  if (pin) {                                  // optional custom PIN
+    if (!/^\d{4}$/.test(pin)) return { ok: false, error: 'PIN phải gồm đúng 4 chữ số (hoặc để trống)' };
+    if (used[pin]) return { ok: false, error: 'PIN ' + pin + ' đã có phòng, hãy chọn PIN khác' };
+  } else {
+    do { pin = pinStr_(1000 + Math.floor(Math.random() * 9000)); } while (used[pin]);
+  }
   var now = Date.now();
   var sh = ss_().getSheetByName('Rooms');
   sh.getRange(sh.getLastRow() + 1, 1, 1, 1).setNumberFormat('@');
@@ -284,37 +303,47 @@ function start_(d) {
   return { ok: true, state: state_(room.pin) };
 }
 
-// Skip ahead: finish the current question (-> answers) or the current answer screen (-> next question).
+// Skip ahead: jump straight to the start of the next question (or to the end after the last one).
 function next_(d) {
   if (!isAdmin_(d)) return deny_();
   var pin = pinStr_(d.pin), room = roomRow_(pin); if (!room) return { ok: false, error: 'Không tìm thấy phòng' };
   var now = Date.now(), tl = timeline_(room, now);
-  if (tl.phase !== 'question' && tl.phase !== 'reveal') return { ok: false, error: 'Không thể chuyển câu lúc này' };
-  room.start -= (tl.phaseEnd - now);
+  if (tl.phase !== 'question' && tl.phase !== 'gap') return { ok: false, error: 'Không thể chuyển câu lúc này' };
+  var target = tl.phase === 'question' ? tl.phaseEnd + REVEAL * 1000 : tl.phaseEnd;
+  room.start -= (target - now);
   saveRoom_(room);
-  maybeFinalizeLocked_(pin);
+  if (timeline_(room, now).phase === 'ended') finalizeLocked_(pin);
   return { ok: true, state: state_(pin) };
 }
 
-function maybeFinalizeLocked_(pin) {      // caller already holds the lock
-  var room = roomRow_(pin); if (!room) return;
-  var tl = timeline_(room, Date.now());
-  var need = tl.phase === 'ended' ? room.ids.length : tl.phase === 'reveal' ? tl.qIndex + 1 : 0;
-  if (need > room.lbq) {
-    writeLeaderboard_(pin);
-    var sh = ss_().getSheetByName('Rooms');
-    sh.getRange(room.row, 9).setValue(need);
-    if (need >= room.ids.length) sh.getRange(room.row, 3).setValue('ended');
-    invalidate_(pin);
-  }
+function finalizeLocked_(pin) {        // caller holds the lock; idempotent
+  var room = roomRow_(pin);
+  if (!room || room.lbq >= room.ids.length) return;
+  writeLeaderboard_(pin);
+  var b = bundle_(pin);
+  if (b) mergeHall_(room.level, b.players.map(function (p) { return { name: p.name, score: p.score }; }));
+  var sh = ss_().getSheetByName('Rooms');
+  sh.getRange(room.row, 9).setValue(room.ids.length);
+  sh.getRange(room.row, 3).setValue('ended');
+  invalidate_(pin);
+}
+
+// Keep each name's best score per level in the permanent Hall of fame.
+function mergeHall_(level, entries) {
+  var group = 'FREE-' + level;
+  var cur = groupRows_(group).map(function (x) { return { name: String(x[2]), score: Number(x[3]) }; });
+  entries.forEach(function (e) {
+    var m = cur.filter(function (x) { return x.name.toLowerCase() === e.name.toLowerCase(); })[0];
+    if (!m) cur.push({ name: e.name, score: e.score }); else if (e.score > m.score) m.score = e.score;
+  });
+  writeGroup_(group, cur);
 }
 
 function end_(d) {
   if (!isAdmin_(d)) return deny_();
   var pin = pinStr_(d.pin), room = roomRow_(pin); if (!room) return { ok: false, error: 'Không tìm thấy phòng' };
-  room.status = 'ended'; saveRoom_(room); writeLeaderboard_(pin);
-  ss_().getSheetByName('Rooms').getRange(room.row, 9).setValue(room.ids.length);
-  invalidate_(pin);
+  room.status = 'ended'; saveRoom_(room);
+  finalizeLocked_(pin);
   return { ok: true, state: state_(pin) };
 }
 
@@ -383,7 +412,7 @@ function answer_(d) {
   sh.getRange(idx + 2, 3, 1, 5).setValues([[score, tl.qIndex, choice, pts, ok]]);
   ss_().getSheetByName('Answers').appendRow([pin, rs[idx][1], tl.qIndex, q.id, choice, ok, pts, elapsed, now]);
   invalidate_(pin);
-  return { ok: true, correct: ok, points: pts, score: score, state: state_(pin, name) };
+  return { ok: true, state: state_(pin, name) };      // right/wrong is NOT revealed until the game ends
 }
 
 // ---- students: free practice (no room, own pace, best score kept forever per level)
@@ -406,14 +435,17 @@ function hall_(level) {
 
 function soloView_(rec, now) {
   var r = rec.r, ids = JSON.parse(r[2]), qi = Number(r[3]), Q = questions_();
-  var out = { ok: true, solo: true, now: now, name: String(r[0]), level: String(r[1]), status: r[6], qIndex: qi, total: ids.length, score: Number(r[5]) };
+  var out = { ok: true, solo: true, now: now, name: String(r[0]), level: String(r[1]), status: r[6], qIndex: qi, total: ids.length };
   if (r[6] === 'playing') {
-    var q = Q[ids[qi]], start = Number(r[4]), end = start + SECS[q.level] * 1000, answered = r[7] !== '';
+    var q = Q[ids[qi]], start = Number(r[4]), end = start + SECS[q.level] * 1000;
     out.question = { level: q.level, text: q.text, opts: q.opts, secs: SECS[q.level], start: start, base: BASE[q.level] };
-    out.answered = answered; out.timeUp = now >= end;
-    if (answered) { out.choice = String(r[7]); out.points = Number(r[8]); out.isCorrect = r[9] === true || r[9] === 'TRUE'; }
-    if (answered || out.timeUp) { out.question.correct = q.correct; out.question.explain = q.explain; }
-  } else out.hall = hall_(String(r[1]));
+    out.answered = r[7] !== ''; out.choice = String(r[7]); out.timeUp = now >= end;
+  } else {                                  // finished: score, review, hall of fame
+    var log = r[11] ? JSON.parse(r[11]) : {}, byQ = {};
+    Object.keys(log).forEach(function (k) { byQ[k] = { choice: log[k].c, correct: log[k].ok, points: log[k].p }; });
+    out.score = Number(r[5]); out.results = reviewOf_(ids, byQ);
+    out.hall = hall_(String(r[1]));
+  }
   return out;
 }
 
@@ -425,7 +457,7 @@ function soloStart_(d) {
   if (!rec) {
     var now = Date.now(), sh = ss_().getSheetByName('Practice'), row = sh.getLastRow() + 1;
     sh.getRange(row, 1, 1, 2).setNumberFormat('@');
-    sh.getRange(row, 1, 1, 11).setValues([[name, level, JSON.stringify(pickIds_(level, true)), 0, now, 0, 'playing', '', 0, '', now]]);
+    sh.getRange(row, 1, 1, 12).setValues([[name, level, JSON.stringify(pickIds_(level, true)), 0, now, 0, 'playing', '', 0, '', now, '{}']]);
     rec = soloFind_(name, level, true);
   }
   return soloView_(rec, Date.now());
@@ -436,14 +468,15 @@ function soloAnswer_(d) {
   var rec = soloFind_(d.name, level, true);
   if (!rec) return { ok: false, error: 'Chưa có lượt chơi' };
   if ('ABCD'.indexOf(choice) < 0 || choice.length !== 1) return { ok: false, error: 'Đáp án không hợp lệ' };
-  var r = rec.r, ids = JSON.parse(r[2]), q = questions_()[ids[Number(r[3])]], now = Date.now(), start = Number(r[4]);
+  var r = rec.r, ids = JSON.parse(r[2]), qi = Number(r[3]), q = questions_()[ids[qi]], now = Date.now(), start = Number(r[4]);
   if (r[7] !== '') return { ok: false, error: 'Em đã trả lời câu này rồi' };
   if (now >= start + SECS[q.level] * 1000) return { ok: false, error: 'Đã hết giờ' };
   var ok = choice === q.correct, pts = ok ? points_(q, now - start) : 0, sh = ss_().getSheetByName('Practice');
+  var log = r[11] ? JSON.parse(r[11]) : {}; log[qi] = { c: choice, ok: ok, p: pts };
   sh.getRange(rec.row, 6).setValue(Number(r[5]) + pts);
   sh.getRange(rec.row, 8, 1, 3).setValues([[choice, pts, ok]]);
-  sh.getRange(rec.row, 11).setValue(now);
-  return { ok: true, correct: ok, points: pts, state: soloView_(soloFind_(d.name, level, true), Date.now()) };
+  sh.getRange(rec.row, 11, 1, 2).setValues([[now, JSON.stringify(log)]]);
+  return { ok: true, state: soloView_(soloFind_(d.name, level, true), Date.now()) };   // result hidden until the end
 }
 
 function soloNext_(d) {

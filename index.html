@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rung chuông vàng – Toán lớp 3</title>
+<meta name="description" content="Hoạt động dạy học tương tác: Rung chuông vàng – Toán lớp 3. Giáo viên: Phạm Thị Huyền Trang.">
+<link rel="canonical" href="https://thanhalen.github.io/rung-chuong-vang-toan-3/">
+<meta property="og:title" content="Rung chuông vàng – Toán lớp 3">
+<meta property="og:type" content="website">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100dvh}
+body{font-family:"Segoe UI",system-ui,Arial,sans-serif;font-size:18px;color:#26324a;background:linear-gradient(160deg,#fff7d6,#dff3ff 60%,#e9ffe8);padding-bottom:56px}
+#app{max-width:1200px;margin:0 auto;padding:14px}
+footer{position:fixed;left:0;right:0;bottom:0;background:#26324a;color:#fff;text-align:center;padding:10px;font-size:16px;z-index:50}
+h1{margin:6px 0;font-size:clamp(26px,5vw,44px);color:#d98a00;text-align:center;text-shadow:0 2px 0 #fff}
+h2{margin:8px 0}
+.card{background:#fff;border-radius:20px;padding:18px;margin:12px 0;box-shadow:0 4px 14px rgba(0,0,0,.12)}
+label{display:block;font-weight:700;margin:10px 0 4px}
+input,select{width:100%;font-size:20px;padding:14px;border:3px solid #b8c7e6;border-radius:14px;font-family:inherit}
+input:focus,select:focus{outline:none;border-color:#2f7de1}
+button{font-family:inherit;font-size:20px;font-weight:700;border:0;border-radius:16px;padding:14px 20px;min-height:56px;cursor:pointer;color:#fff;background:#2f7de1;box-shadow:0 4px 0 rgba(0,0,0,.2)}
+button:active{transform:translateY(2px);box-shadow:0 2px 0 rgba(0,0,0,.2)}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.big{width:100%;font-size:24px;min-height:68px;margin-top:14px}
+button.green{background:#22a652}button.orange{background:#f08c00}button.red{background:#e53935}button.grey{background:#6b7a99}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.err{color:#c62828;font-weight:700;min-height:1.4em;margin-top:8px}
+.badge{display:inline-block;color:#fff;padding:6px 16px;border-radius:999px;font-weight:800;font-size:18px}
+.lv-Dễ{background:#22a652}.lv-Trung-bình{background:#f08c00}.lv-Khó{background:#e53935}.lv-Tổng-hợp{background:#7b4bd6}
+.qtext{font-size:clamp(24px,4.4vw,42px);font-weight:800;margin:12px 0;line-height:1.3}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:560px){.opts{grid-template-columns:1fr}}
+.opt{display:flex;align-items:center;gap:12px;text-align:left;font-size:clamp(20px,3.4vw,32px);min-height:76px;padding:12px 16px}
+.opt b{background:rgba(255,255,255,.35);border-radius:50%;width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center}
+.oA{background:#e53935}.oB{background:#2f7de1}.oC{background:#f08c00}.oD{background:#22a652}
+.opt.dim{opacity:.35}.opt.pick{outline:6px solid #26324a}.opt.right{outline:6px solid #ffd600;opacity:1}
+.timer{height:18px;background:#dfe6f3;border-radius:9px;overflow:hidden;margin:8px 0}
+#bar{height:100%;width:100%;background:#22a652;transition:width .25s linear,background .25s}
+#tm{font-size:clamp(28px,5vw,48px);font-weight:800}
+.pin{font-size:clamp(56px,12vw,120px);font-weight:900;letter-spacing:.15em;color:#d98a00;text-align:center}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{background:#eaf2ff;border:2px solid #b8c7e6;border-radius:999px;padding:6px 14px;font-weight:700}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:800px){.grid2{grid-template-columns:1fr}}
+.chart{display:flex;align-items:flex-end;gap:12px;height:220px;padding-top:24px}
+.col{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%}
+.col .b{width:100%;border-radius:10px 10px 0 0;min-height:4px}
+.col.ok .b{outline:5px solid #ffd600}
+table{width:100%;border-collapse:collapse}
+td,th{padding:8px 10px;text-align:left;border-bottom:1px solid #e3e9f5}
+td.n,th.n{text-align:right}
+tr.me{background:#fff3c4;font-weight:800}
+.big-msg{font-size:clamp(28px,6vw,52px);font-weight:900;text-align:center;margin:10px 0}
+.good{color:#22a652}.bad{color:#e53935}
+.podium{display:flex;justify-content:center;align-items:flex-end;gap:12px;margin:14px 0}
+.pd{width:30%;max-width:220px;text-align:center;border-radius:16px 16px 0 0;color:#fff;padding:10px 4px;font-weight:800}
+.pd .nm{font-size:clamp(16px,2.6vw,26px);word-break:break-word}.pd .m{font-size:clamp(28px,5vw,52px)}
+.p1{background:#f5b301;height:200px}.p2{background:#98a4b8;height:150px}.p3{background:#c17b3b;height:120px}
+.pop{animation:pop .5s}
+@keyframes pop{0%{transform:scale(.4);opacity:0}70%{transform:scale(1.15)}100%{transform:scale(1);opacity:1}}
+.shake{animation:shake .5s}
+@keyframes shake{0%,100%{transform:translateX(0)}20%,60%{transform:translateX(-14px)}40%,80%{transform:translateX(14px)}}
+.fx{position:fixed;top:-40px;font-size:34px;z-index:40;pointer-events:none;animation:fall 2.4s linear forwards}
+@keyframes fall{to{transform:translateY(110vh) rotate(360deg)}}
+.muted{color:#6b7a99}
+.qr svg{width:min(60vw,240px);height:auto}
+.status{font-size:14px;color:#6b7a99;text-align:right}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<footer>Giáo viên: Phạm Thị Huyền Trang</footer>
+<script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script>
+const API = 'https://script.google.com/macros/s/AKfycbzYpiV801qOM9_N3JsTdzjLLEzQ8yUrko2EE8GM7uqfCtGoV9ZNolB3lbGo5wPNMxQ6bQ/exec';
+const MQTT_URL = 'wss://broker.hivemq.com:8884/mqtt';
+const TOPIC_PREFIX = 'rcv-7f3a9c1e5b42';
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const GV = new URLSearchParams(location.search).get('gv') === '1';
+const lvCls = l => 'lv-' + String(l).replace(/ /g, '-');
+let S = null, off = 0, pin = '', myName = '', admin = '', sheetUrl = '', rooms = [], err = '', busy = false;
+let mq = null, mqOK = false, lastRefresh = 0, refreshing = false, mine = null;
+
+/* ---------- network (retry 3x with backoff) ---------- */
+async function withRetry(fn) {
+  let last;
+  for (let i = 0; i < 3; i++) {
+    try { return await fn(); } catch (e) { last = e; if (i < 2) await sleep(700 * Math.pow(2.3, i)); }
+  }
+  throw last;
+}
+function adopt(j, t0, t1) {
+  const st = j && (j.state || (j.status ? j : null));
+  if (st && st.now) { off = st.now - (t0 + t1) / 2; S = st; }
+}
+async function api(body) {
+  return withRetry(async () => {
+    const t0 = Date.now();
+    const r = body ? await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) })
+                   : null;
+    const j = await r.json();
+    if (j.error && /bận/.test(j.error)) throw new Error(j.error);
+    adopt(j, t0, Date.now());
+    return j;
+  });
+}
+async function fetchState() {
+  return withRetry(async () => {
+    const t0 = Date.now();
+    const r = await fetch(API + '?' + new URLSearchParams({ pin, name: myName }));
+    const j = await r.json();
+    if (j.ok) adopt(j, t0, Date.now());
+    return j;
+  });
+}
+
+/* ---------- realtime signal (MQTT), fallback polling ---------- */
+function topic() { return TOPIC_PREFIX + '/' + pin; }
+function connectMqtt() {
+  if (!window.mqtt || !pin) return;
+  if (mq) { try { mq.end(true); } catch (e) { console.warn(e); } mq = null; mqOK = false; }
+  mq = mqtt.connect(MQTT_URL, { clientId: 'rcv_' + Math.random().toString(16).slice(2, 10), reconnectPeriod: 3000, connectTimeout: 8000 });
+  mq.on('connect', () => { mqOK = true; mq.subscribe(topic()); });
+  mq.on('close', () => { mqOK = false; });
+  mq.on('error', e => { mqOK = false; console.warn('mqtt', e && e.message); });
+  mq.on('message', (t, m) => {
+    let d = {}; try { d = JSON.parse(m.toString()); } catch (e) { return; }
+    if (GV) { if (d.t === 'join' || d.t === 'ans') scheduleRefresh(700); }
+    else if (d.t === 'q') scheduleRefresh(150 + Math.random() * 1200);
+  });
+}
+function signal(t) { if (mq && mqOK) mq.publish(topic(), JSON.stringify({ t, k: Date.now() })); }
+let rt = null;
+function scheduleRefresh(ms) { if (rt) return; rt = setTimeout(() => { rt = null; refresh(); }, ms); }
+async function refresh() {
+  if (!pin || refreshing) return;
+  refreshing = true; lastRefresh = Date.now();
+  try {
+    const j = await fetchState();
+    if (!j.ok) err = j.error || 'Lỗi tải dữ liệu'; else err = '';
+  } catch (e) { err = 'Mất kết nối, đang thử lại…'; console.warn(e); }
+  refreshing = false; render();
+}
+setInterval(() => { if (pin && (!mqOK ? Date.now() - lastRefresh > 4900 : Date.now() - lastRefresh > 20000)) refresh(); }, 1000);
+
+/* ---------- timer ---------- */
+function remainMs() {
+  if (!S || !S.question) return 0;
+  return S.question.start + S.question.secs * 1000 - (Date.now() + off);
+}
+setInterval(() => {
+  if (!S || S.status !== 'question') return;
+  const r = Math.max(0, remainMs()), tot = S.question.secs * 1000;
+  const tm = $('#tm'), bar = $('#bar');
+  if (tm) tm.textContent = Math.ceil(r / 1000) + ' giây';
+  if (bar) { const f = r / tot; bar.style.width = (f * 100) + '%'; bar.style.background = f > .5 ? '#22a652' : f > .2 ? '#f08c00' : '#e53935'; }
+  if (r <= 0 && Date.now() - lastRefresh > 900) scheduleRefresh(GV ? 100 : 100 + Math.random() * 1400);
+}, 200);
+
+/* ---------- helpers ---------- */
+function confetti() {
+  const e = ['🎉', '⭐', '🌟', '🎊', '✨', '🏆'];
+  for (let i = 0; i < 26; i++) {
+    const s = document.createElement('div'); s.className = 'fx'; s.textContent = e[i % e.length];
+    s.style.left = Math.random() * 100 + 'vw'; s.style.animationDelay = Math.random() * .8 + 's';
+    document.body.appendChild(s); setTimeout(() => s.remove(), 3500);
+  }
+}
+const lvBadge = l => `<span class="badge ${lvCls(l)}">${esc(l)}</span>`;
+function rankTable(list, meName, n) {
+  return '<table><tr><th>Hạng</th><th>Tên</th><th class="n">Điểm</th></tr>' +
+    list.slice(0, n).map(p => `<tr class="${p.name === meName ? 'me' : ''}"><td>${p.rank <= 3 ? ['🥇', '🥈', '🥉'][p.rank - 1] : p.rank}</td><td>${esc(p.name)}</td><td class="n">${p.score}</td></tr>`).join('') + '</table>';
+}
+function podium(list) {
+  const t = list.slice(0, 3);
+  if (!t.length) return '';
+  const cell = (p, c, m) => p ? `<div class="pd ${c} pop"><div class="m">${m}</div><div class="nm">${esc(p.name)}</div><div>${p.score} điểm</div></div>` : '';
+  return `<div class="podium">${cell(t[1], 'p2', '🥈')}${cell(t[0], 'p1', '🥇')}${cell(t[2], 'p3', '🥉')}</div>`;
+}
+const head = `<h1>🔔 Rung chuông vàng</h1><div class="big-msg" style="font-size:clamp(18px,3vw,26px);margin:0;color:#26324a">Toán lớp 3</div>`;
+const netNote = () => `<div class="status">${mqOK ? '🟢 Trực tiếp' : '🟠 Đang dùng chế độ dự phòng (tự cập nhật 5 giây)'}${err ? ' · ' + esc(err) : ''}</div>`;
+
+/* ---------- STUDENT ---------- */
+function renderStudent() {
+  const A = $('#app');
+  if (!S) {
+    const saved = JSON.parse(localStorage.getItem('rcv_student') || '{}');
+    const qp = new URLSearchParams(location.search).get('pin') || '';
+    A.innerHTML = head + `<div class="card"><label for="nm">Tên gọi của em</label><input id="nm" maxlength="20" autocomplete="off" value="${esc(saved.name || '')}">
+      <label for="pn">Mã PIN (4 số)</label><input id="pn" inputmode="numeric" maxlength="4" value="${esc(qp || saved.pin || '')}">
+      <button class="big green" id="go">Vào phòng</button><div class="err" id="er">${esc(err)}</div></div>`;
+    return;
+  }
+  const me = S.me || {}, q = S.question;
+  let body = '';
+  const top = `<div class="row" style="justify-content:space-between"><b>👤 ${esc(myName)}</b><span>⭐ ${me.score || 0} điểm · Hạng ${me.rank || '-'}/${S.players.length}</span></div>`;
+  if (S.status === 'lobby') {
+    body = `<div class="card"><div class="big-msg">⏳ Chờ thầy cô bắt đầu…</div><p class="muted" style="text-align:center">Phòng ${esc(S.pin)} · Cấp độ: ${esc(S.level)} · Đã có ${S.players.length} bạn</p></div>`;
+  } else if (S.status === 'question') {
+    const r = remainMs();
+    if (r <= 0) body = `<div class="card"><div class="big-msg">⏰ Hết giờ!</div><p style="text-align:center" class="muted">Đang chờ kết quả…</p></div>`;
+    else {
+      const picked = me.answered ? me.choice : (mine && mine.q === S.qIndex ? mine.c : '');
+      const res = me.answered ? (me.correct ? `<div class="big-msg good pop">🎉 Đúng rồi! +${me.points} điểm</div>` : `<div class="big-msg bad shake">😢 Chưa đúng. Cố lên nhé!</div>`)
+                               : (picked ? `<div class="big-msg muted">Đang gửi đáp án…</div>` : '');
+      body = `<div class="card"><div class="row" style="justify-content:space-between">${lvBadge(q.level)}<span>Câu ${S.qIndex + 1}/${S.total}</span><span id="tm"></span></div>
+        <div class="timer"><div id="bar"></div></div><div class="qtext">${esc(q.text)}</div>
+        <div class="opts">${q.opts.map((o, i) => { const L = 'ABCD'[i]; return `<button class="opt o${L} ${picked ? (picked === L ? 'pick' : 'dim') : ''}" data-c="${L}" ${picked ? 'disabled' : ''}><b>${L}</b><span>${esc(o)}</span></button>`; }).join('')}</div>${res}</div>`;
+    }
+  } else if (S.status === 'reveal') {
+    const L = q.correct, ans = me.answered;
+    body = `<div class="card"><div class="row">${lvBadge(q.level)}<span>Câu ${S.qIndex + 1}/${S.total}</span></div><div class="qtext">${esc(q.text)}</div>
+      <div class="big-msg ${ans ? (me.correct ? 'good' : 'bad') : 'muted'}">${ans ? (me.correct ? '🎉 Em trả lời đúng! +' + me.points : '😢 Em chọn ' + esc(me.choice) + ' – chưa đúng') : '⏰ Em chưa trả lời'}</div>
+      <p><b>Đáp án đúng: ${L}. ${esc(q.opts['ABCD'.indexOf(L)])}</b></p><p>💡 ${esc(q.explain)}</p></div>
+      <div class="card"><h2>🏅 Bảng xếp hạng</h2>${rankTable(S.players, myName, 5)}</div>`;
+  } else {
+    body = `<div class="card"><div class="big-msg">🏆 Kết thúc!</div><div class="big-msg ${me.rank <= 3 ? 'good' : ''}" style="font-size:clamp(22px,5vw,36px)">Em được ${me.score || 0} điểm – hạng ${me.rank || '-'}</div>${podium(S.top || [])}${rankTable(S.top || [], myName, 10)}</div>`;
+  }
+  A.innerHTML = head + top + body + netNote();
+}
+
+/* ---------- TEACHER ---------- */
+function renderTeacher() {
+  const A = $('#app');
+  if (!admin) {
+    A.innerHTML = head + `<div class="card"><h2>Dành cho giáo viên</h2><label for="ac">Mã quản trị (6 số)</label><input id="ac" inputmode="numeric" maxlength="6" type="password">
+      <button class="big" id="login">Đăng nhập</button><div class="err">${esc(err)}</div></div>`;
+    return;
+  }
+  if (!S) {
+    A.innerHTML = head + `<div class="card"><h2>Tạo phòng mới</h2><label for="lv">Cấp độ</label>
+      <select id="lv"><option>Dễ</option><option>Trung bình</option><option>Khó</option><option selected>Tổng hợp</option></select>
+      <p class="muted">Dễ 20 giây · Trung bình 30 giây · Khó 45 giây. Tổng hợp = 4 dễ + 3 trung bình + 3 khó.</p>
+      <button class="big green" id="create">Tạo phòng</button><div class="err">${esc(err)}</div></div>` +
+      (rooms.length ? `<div class="card"><h2>Phòng gần đây</h2>${rooms.map(r => `<button class="grey" data-resume="${esc(r.pin)}" style="margin:4px">PIN ${esc(r.pin)} · ${esc(r.level)} · ${esc(r.status)}</button>`).join('')}</div>` : '') +
+      `<div class="card"><button class="grey" id="sheet">Mở Google Sheet</button></div>`;
+    return;
+  }
+  const url = location.origin + location.pathname + '?pin=' + S.pin;
+  let qr = ''; try { const q = qrcode(0, 'M'); q.addData(url); q.make(); qr = q.createSvgTag({ cellSize: 6, margin: 2 }); } catch (e) { console.warn(e); }
+  const st = S.status, q = S.question;
+  const nextLbl = st === 'lobby' ? '▶ Bắt đầu' : st === 'question' ? '⏭ Chốt đáp án' : (S.qIndex + 1 < S.total ? '⏭ Câu tiếp theo' : '🏁 Xem kết quả cuối');
+  const ctrl = `<div class="card row">
+    <button class="green" id="nx" ${st === 'ended' ? 'disabled' : ''}>${nextLbl}</button>
+    <button class="orange" id="en" ${st === 'ended' ? 'disabled' : ''}>⏹ Kết thúc</button>
+    <button class="red" id="rs">🗑 Xoá dữ liệu lượt chơi</button>
+    <button class="grey" id="sheet">📄 Mở Google Sheet</button>
+    <button class="grey" id="csv">⬇ Xuất Excel (CSV)</button></div>`;
+  let main = '';
+  if (st === 'lobby') {
+    main = `<div class="grid2"><div class="card"><div class="muted" style="text-align:center">Vào <b>${esc(location.host + location.pathname)}</b> và nhập PIN</div><div class="pin">${esc(S.pin)}</div>
+      <div style="text-align:center">${lvBadge(S.level === 'Tổng hợp' ? 'Tổng hợp' : S.level)} · ${S.total} câu</div></div>
+      <div class="card qr" style="text-align:center"><div>Quét mã QR để vào</div>${qr}</div></div>
+      <div class="card"><h2>👥 Học sinh đã vào: ${S.players.length}</h2><div class="chips">${S.players.map(p => `<span class="chip">${esc(p.name)}</span>`).join('') || '<span class="muted">Chưa có ai</span>'}</div></div>`;
+  } else if (st === 'question') {
+    main = `<div class="card"><div class="row" style="justify-content:space-between">${lvBadge(q.level)}<span style="font-size:24px">Câu ${S.qIndex + 1}/${S.total}</span><span id="tm"></span><span>✍️ ${S.answeredCount}/${S.players.length} đã trả lời</span></div>
+      <div class="timer"><div id="bar"></div></div><div class="qtext">${esc(q.text)}</div>
+      <div class="opts">${q.opts.map((o, i) => `<div class="opt o${'ABCD'[i]}" style="cursor:default;color:#fff;border-radius:16px"><b>${'ABCD'[i]}</b><span>${esc(o)}</span></div>`).join('')}</div></div>`;
+  } else if (st === 'reveal') {
+    const mx = Math.max(1, ...Object.values(S.counts)), colors = { A: '#e53935', B: '#2f7de1', C: '#f08c00', D: '#22a652' };
+    main = `<div class="grid2"><div class="card"><div class="row">${lvBadge(q.level)}<span>Câu ${S.qIndex + 1}/${S.total}</span></div><div class="qtext">${esc(q.text)}</div>
+      <div class="chart">${'ABCD'.split('').map(L => `<div class="col ${L === q.correct ? 'ok' : ''}"><b>${S.counts[L]}</b><div class="b" style="height:${S.counts[L] / mx * 80}%;background:${colors[L]}"></div><b>${L}${L === q.correct ? ' ✔' : ''}</b></div>`).join('')}</div>
+      <p style="font-size:24px"><b>Đáp án đúng: ${q.correct}. ${esc(q.opts['ABCD'.indexOf(q.correct)])}</b></p><p style="font-size:20px">💡 ${esc(q.explain)}</p></div>
+      <div class="card"><h2>🏅 Bảng xếp hạng Top 10</h2>${rankTable(S.players, '', 10)}</div></div>`;
+  } else {
+    main = `<div class="card"><div class="big-msg">🏆 Vinh danh Top 3</div>${podium(S.top)}<h2>Top 10</h2>${rankTable(S.top, '', 10)}</div>`;
+  }
+  A.innerHTML = head + `<div class="status">PIN ${esc(S.pin)} · ${esc(S.level)} · ${S.players.length} học sinh</div>` + ctrl + main + netNote();
+  if (st === 'ended' && !renderTeacher.fx) { renderTeacher.fx = true; confetti(); }
+}
+
+function render() {
+  if (document.activeElement && /INPUT|SELECT/.test(document.activeElement.tagName) && !S) return;
+  GV ? renderTeacher() : renderStudent();
+}
+
+/* ---------- actions ---------- */
+async function guarded(fn) {
+  if (busy) return; busy = true; err = '';
+  try { await fn(); } catch (e) { err = 'Không kết nối được máy chủ. Hãy thử lại.'; console.warn(e); }
+  busy = false; render();
+}
+function enterRoom(p) { pin = String(p); sessionStorage.setItem('rcv_pin', pin); connectMqtt(); }
+
+document.addEventListener('click', ev => {
+  const t = ev.target.closest('button'); if (!t) return;
+  if (t.id === 'go') guarded(async () => {
+    const nm = $('#nm').value.trim(), pn = $('#pn').value.trim();
+    if (!nm) { err = 'Em hãy nhập tên gọi'; return; }
+    if (!/^\d{4}$/.test(pn)) { err = 'Mã PIN gồm 4 chữ số'; return; }
+    myName = nm; pin = pn;
+    const j = await api({ action: 'join', pin: pn, name: nm });
+    if (!j.ok) { err = j.error; S = null; return; }
+    myName = j.name; localStorage.setItem('rcv_student', JSON.stringify({ name: myName, pin }));
+    enterRoom(pn); signal('join');
+  });
+  else if (t.dataset.c) guarded(async () => {
+    mine = { q: S.qIndex, c: t.dataset.c }; render();
+    const j = await api({ action: 'answer', pin, name: myName, choice: t.dataset.c });
+    if (!j.ok) { err = j.error; mine = null; await fetchState(); return; }
+    signal('ans'); if (j.correct) confetti();
+  });
+  else if (t.id === 'login') guarded(async () => {
+    const c = $('#ac').value.trim(); admin = c;
+    let j = await api({ action: 'rooms', admin: c });
+    if (!j.ok && /Mã quản trị/.test(j.error)) { admin = ''; err = j.error; return; }
+    sheetUrl = j.sheetUrl || ''; rooms = j.rooms || []; sessionStorage.setItem('rcv_admin', c);
+  });
+  else if (t.id === 'create') guarded(async () => {
+    const j = await api({ action: 'create', admin, level: $('#lv').value });
+    if (!j.ok) { err = j.error; return; }
+    renderTeacher.fx = false; enterRoom(j.pin);
+  });
+  else if (t.dataset.resume) guarded(async () => { renderTeacher.fx = false; enterRoom(t.dataset.resume); await refresh(); });
+  else if (t.id === 'nx') guarded(async () => {
+    const act = S.status === 'lobby' ? 'start' : 'next';
+    const j = await api({ action: act, admin, pin }); if (!j.ok) err = j.error; else signal('q');
+  });
+  else if (t.id === 'en') guarded(async () => {
+    if (!confirm('Kết thúc trò chơi và hiện bảng xếp hạng cuối?')) return;
+    const j = await api({ action: 'end', admin, pin }); if (!j.ok) err = j.error; else signal('q');
+  });
+  else if (t.id === 'rs') guarded(async () => {
+    if (!confirm('Xoá toàn bộ dữ liệu lượt chơi của phòng này? Không khôi phục được.')) return;
+    const j = await api({ action: 'reset', admin, pin }); if (!j.ok) { err = j.error; return; }
+    signal('q'); S = null; pin = ''; if (mq) { mq.end(true); mq = null; mqOK = false; }
+    const r = await api({ action: 'rooms', admin }); rooms = r.rooms || [];
+  });
+  else if (t.id === 'sheet') { if (sheetUrl) window.open(sheetUrl, '_blank'); else err = 'Chưa có link Sheet'; }
+  else if (t.id === 'csv') {
+    const rows = [['Hạng', 'Tên', 'Điểm'], ...S.players.map(p => [p.rank, p.name, p.score])];
+    const txt = rows.map(r => r.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\r\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['﻿' + txt], { type: 'text/csv;charset=utf-8' }));
+    a.download = 'rung-chuong-vang-' + S.pin + '.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+});
+
+/* ---------- boot ---------- */
+(async function boot() {
+  if (GV) {
+    admin = sessionStorage.getItem('rcv_admin') || '';
+    if (admin) {
+      try {
+        const j = await api({ action: 'rooms', admin });
+        if (j.ok) { sheetUrl = j.sheetUrl; rooms = j.rooms; } else { admin = ''; }
+      } catch (e) { console.warn(e); admin = ''; }
+    }
+  }
+  render();
+})();
+</script>
+</body>
+</html>

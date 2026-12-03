@@ -1,0 +1,4 @@
+.clasprc.json
+.clasp.json
+tools/e2e.js
+tools/dump.js

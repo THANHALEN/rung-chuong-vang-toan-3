@@ -92,10 +92,12 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>'
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const QP = new URLSearchParams(location.search);
 const lvCls = l => 'lv-' + String(l).replace(/ /g, '-');
-let mode = QP.get('gv') === '1' ? 'teacher' : (QP.get('pin') ? 'student' : null);
+let linkRoom = QP.get('room') || QP.get('pin') || '';
+let mode = QP.get('gv') === '1' ? 'teacher' : (linkRoom ? 'student' : null);
 let S = null, P = null, off = 0, pin = '', myName = '', admin = '', sheetUrl = '', rooms = [], err = '', info = '', busy = false;
 let mq = null, mqOK = false, lastRefresh = 0, refreshing = false, mine = null, soloLevel = 'Tổng hợp', autoIdx = -1;
 let hallLevel = 'Tổng hợp', hallData = {};
+let openRooms = null, joinSel = null, roomsTimer = null;
 
 /* ---------- network (retry 3x with backoff) ---------- */
 async function withRetry(fn) {
@@ -229,7 +231,29 @@ function reviewHtml(res) {
     res.map(r => `<details><summary>Câu ${r.n}: ${esc(r.text)}</summary><p>Đáp án đúng: <b>${r.right}. ${esc(r.rightText)}</b>${r.choice ? ' · Em chọn ' + esc(r.choice) : ''}</p><div class="expl">💡 ${esc(r.explain)}</div></details>`).join('');
 }
 function qrSvg(url, cell) { try { const q = qrcode(0, 'M'); q.addData(url); q.make(); return q.createSvgTag({ cellSize: cell || 5, margin: 2 }); } catch (e) { console.warn(e); return ''; } }
-const roomUrl = p => location.origin + location.pathname + '?pin=' + p;
+const roomUrl = p => location.origin + location.pathname + '?room=' + p;
+const hhmm = t => new Date(t).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+const roomTitle = r => r.level + ' · ' + hhmm(r.created);
+const sttLabel = s => ({ lobby: 'Đang chờ bắt đầu', question: 'Đang chơi', gap: 'Đang chơi', ended: 'Đã kết thúc' }[s] || s);
+async function loadOpenRooms() {
+  try {
+    const j = await getJson({ rooms: 1 });
+    if (j.ok) {
+      openRooms = j.rooms;
+      if (linkRoom && !joinSel) {                       // opened from a QR link: go straight to the confirmation
+        const r = openRooms.find(x => x.pin === linkRoom); linkRoom = '';
+        if (r) joinSel = r; else err = 'Phòng này không còn mở.';
+      }
+    }
+  } catch (e) { console.warn(e); }
+  if (mode === 'student' && !S && !P) { if (joinSel) render(); else paintRooms(); }
+}
+function roomsHtml() {
+  if (!openRooms) return '<p class="muted">Đang tải danh sách phòng…</p>';
+  if (!openRooms.length) return '<p class="muted">Hiện chưa có phòng nào đang mở. Em có thể luyện tập tự do ở trên.</p>';
+  return openRooms.map(r => `<button class="grey room" data-room="${esc(r.pin)}" style="width:100%;margin:5px 0;text-align:left">🔔 ${esc(roomTitle(r))} · ${esc(sttLabel(r.status))} · 👥 ${r.players} ${r.hasCode ? '· 🔒 cần PIN' : ''}</button>`).join('');
+}
+function paintRooms() { const el = $('#rl'); if (el) el.innerHTML = roomsHtml(); }
 const head = `<h1>🔔 Rung chuông vàng</h1><div class="big-msg" style="font-size:clamp(18px,3vw,26px);margin:0;color:#26324a">Toán lớp 3</div>`;
 const backBtn = `<button class="link" id="home">← Trang chính</button>`;
 const netNote = () => `<div class="status">${mqOK ? '🟢 Trực tiếp' : '🟠 Đang dùng chế độ dự phòng (tự cập nhật 5 giây)'}${err ? ' · ' + esc(err) : ''}</div>`;
@@ -243,7 +267,7 @@ function renderHome() {
   const hall = hallData[hallLevel];
   $('#app').innerHTML = head + `<div class="card"><div class="home">
     <button class="green" id="m-st">🎒<br>Tham gia</button><button id="m-gv">🏠<br>Tạo phòng</button></div>
-    <div class="hint">💡 <b>Tham gia:</b> luyện tập tự do ngay (không cần PIN) hoặc nhập PIN vào phòng thi đấu.<br>
+    <div class="hint">💡 <b>Tham gia:</b> luyện tập tự do ngay hoặc chọn một phòng thi đấu đang mở.<br>
     <b>Tạo phòng</b> (giáo viên): nhập mã quản trị mặc định <b>000000</b>.</div></div>
     <div class="card"><h2>🏅 Bảng xếp hạng</h2><div class="row" style="margin-bottom:8px">${LEVELS.map(l => `<button class="${l === hallLevel ? '' : 'grey'}" data-hl="${esc(l)}" style="min-height:44px;padding:8px 14px;font-size:17px">${esc(l)}</button>`).join('')}</div>
     ${hall ? rankTable(hall, savedName(), 10) : '<p class="muted">Đang tải…</p>'}</div>`;
@@ -253,20 +277,25 @@ function renderHome() {
 function renderStudent() {
   const A = $('#app');
   if (!S) {
-    const qp = QP.get('pin') || '', savedPin = localStorage.getItem('rcv_pin') || '';
+    if (joinSel) {
+      A.innerHTML = backBtn + head + `<div class="card"><h2>Xác nhận tham gia</h2><p style="font-size:22px">🔔 <b>${esc(roomTitle(joinSel))}</b> · ${esc(sttLabel(joinSel.status))} · 👥 ${joinSel.players} bạn</p>
+        <label for="nm">Tên gọi của em</label><input id="nm" maxlength="20" autocomplete="off" value="${esc(savedName())}">
+        ${joinSel.hasCode ? `<label for="jc">Phòng này cần mã PIN (4 số)</label><input id="jc" inputmode="numeric" maxlength="4" autocomplete="off">` : ''}
+        <button class="big green" id="join-ok">✅ Tham gia</button><button class="big grey" id="join-cancel">Huỷ</button><div class="err">${esc(err)}</div></div>`;
+      return;
+    }
     A.innerHTML = backBtn + head + `<div class="card"><label for="nm">Tên gọi của em</label><input id="nm" maxlength="20" autocomplete="off" value="${esc(savedName())}">
       <label for="plv">Cấp độ luyện tập</label><select id="plv">${LEVELS.map(l => `<option ${l === soloLevel ? 'selected' : ''}>${l}</option>`).join('')}</select>
-      <button class="big green" id="pr">🚀 Luyện tập tự do</button>
-      <div class="sep">— hoặc —</div>
-      <label for="pn">Mã PIN phòng thi đấu (4 số)</label><input id="pn" inputmode="numeric" maxlength="4" value="${esc(qp || savedPin)}">
-      <button class="big" id="go">🔔 Vào phòng thi đấu</button><div class="err" id="er">${esc(err)}</div></div>`;
+      <button class="big green" id="pr">🚀 Luyện tập tự do</button><div class="err">${esc(err)}</div></div>
+      <div class="card"><div class="row" style="justify-content:space-between"><h2>🔔 Phòng thi đấu đang mở</h2><button class="grey" id="rl-reload" style="min-height:44px">↻ Làm mới</button></div>
+      <div id="rl">${roomsHtml()}</div></div>`;
     return;
   }
   const me = S.me || {}, q = S.question;
   let body = '';
   const top = `<div class="row" style="justify-content:space-between"><b>👤 ${esc(myName)}</b><span>Câu ${Math.min(S.qIndex + 1, S.total)}/${S.total}</span></div>`;
   if (S.status === 'lobby') {
-    body = `<div class="card"><div class="big-msg">⏳ Chờ thầy cô bắt đầu…</div><p class="muted" style="text-align:center">Phòng ${esc(S.pin)} · Cấp độ: ${esc(S.level)} · Đã có ${S.players.length} bạn</p></div>`;
+    body = `<div class="card"><div class="big-msg">⏳ Chờ thầy cô bắt đầu…</div><p class="muted" style="text-align:center">Cấp độ: ${esc(S.level)} · Đã có ${S.players.length} bạn</p></div>`;
   } else if (S.status === 'question') {
     const picked = me.answered ? me.choice : (mine && mine.q === S.qIndex ? mine.c : '');
     body = `<div class="card"><div class="row" style="justify-content:space-between">${lvBadge(q.level)}<span>Câu ${S.qIndex + 1}/${S.total}</span><span id="tm"></span></div>
@@ -304,12 +333,12 @@ function renderPractice() {
 /* ---------- TEACHER ---------- */
 function roomCard(r) {
   const url = roomUrl(r.pin);
-  const stt = { lobby: 'Đang chờ', question: 'Đang chơi', gap: 'Đang chơi', ended: 'Đã kết thúc' }[r.status] || r.status;
-  return `<div class="card qr" style="text-align:center;margin:0"><div class="pin" style="font-size:clamp(40px,8vw,64px)">${esc(r.pin)}</div>
-    <div>${lvBadge(r.level)} <span class="muted">${esc(stt)}</span></div>${qrSvg(url, 4)}
+  return `<div class="card qr" style="text-align:center;margin:0"><div style="font-size:clamp(22px,4vw,30px);font-weight:900;color:#d98a00">${esc(roomTitle(r))}</div>
+    <div>${r.code ? '🔒 PIN: <b>' + esc(r.code) + '</b>' : '🔓 Không cần PIN'} · <span class="muted">${esc(sttLabel(r.status))}</span></div>${qrSvg(url, 4)}
     <div style="word-break:break-all;font-size:14px"><a href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a></div>
     <button class="green" data-resume="${esc(r.pin)}" style="margin-top:8px">🎛 Điều khiển phòng</button></div>`;
 }
+function curRoomLabel() { const r = rooms.find(x => x.pin === S.pin); return r ? roomTitle(r) + (r.code ? ' · 🔒 PIN ' + r.code : ' · 🔓 không cần PIN') : S.level; }
 function renderTeacher() {
   const A = $('#app');
   if (!admin) {
@@ -321,7 +350,7 @@ function renderTeacher() {
   if (!S) {
     A.innerHTML = backBtn + head + `<div class="card"><h2>Tạo phòng thi đấu mới</h2><label for="lv">Cấp độ</label>
       <select id="lv">${LEVELS.map(l => `<option ${l === 'Tổng hợp' ? 'selected' : ''}>${l}</option>`).join('')}</select>
-      <label for="cpin">PIN phòng (4 số) – không bắt buộc</label><input id="cpin" inputmode="numeric" maxlength="4" placeholder="Để trống: hệ thống tự tạo PIN">
+      <label for="cpin">PIN phòng (4 số) – không bắt buộc</label><input id="cpin" inputmode="numeric" maxlength="4" placeholder="Để trống: phòng không cần PIN">
       <p class="muted">Dễ 20 giây · Trung bình 30 giây · Khó 45 giây. Tổng hợp = 4 dễ + 3 trung bình + 3 khó. Hết giờ, 3 giây sau tự sang câu tiếp theo.</p>
       <button class="big green" id="create">Tạo phòng</button><div class="err">${esc(err)}</div><div class="good" style="font-weight:700">${esc(info)}</div></div>
       <div class="card"><div class="row" style="justify-content:space-between"><h2>📋 Danh sách phòng đã tạo</h2><span><button class="grey" id="reload" style="min-height:44px">↻ Làm mới</button> <button class="grey" id="sheet" style="min-height:44px">📄 Google Sheet</button></span></div>
@@ -339,7 +368,7 @@ function renderTeacher() {
     <button class="grey" id="csv">⬇ Xuất Excel (CSV)</button></div>`;
   let main = '';
   if (st === 'lobby') {
-    main = `<div class="grid2"><div class="card"><div class="muted" style="text-align:center">Vào <b>${esc(location.host + location.pathname)}</b> → Tham gia → nhập PIN</div><div class="pin">${esc(S.pin)}</div>
+    main = `<div class="grid2"><div class="card"><div class="muted" style="text-align:center">Vào <b>${esc(location.host + location.pathname)}</b> → Tham gia → chọn phòng trong danh sách</div><div class="pin" style="font-size:clamp(34px,7vw,64px);letter-spacing:0">${esc(curRoomLabel())}</div>
       <div style="text-align:center">${lvBadge(S.level)} · ${S.total} câu · tự chuyển câu theo thời gian</div></div>
       <div class="card qr" style="text-align:center"><div>Quét mã QR để vào</div>${qr}</div></div>
       <div class="card"><h2>👥 Học sinh đã vào: ${S.players.length}</h2><div class="chips">${S.players.map(p => `<span class="chip">${esc(p.name)}</span>`).join('') || '<span class="muted">Chưa có ai</span>'}</div></div>`;
@@ -353,7 +382,7 @@ function renderTeacher() {
     main = `<div class="card"><div class="big-msg">🏆 Vinh danh Top 3</div>${podium(S.top)}<h2>Bảng xếp hạng Top 10</h2>${rankTable(S.top, '', 10)}</div>
       <div class="card"><h2>📊 Kết quả từng câu</h2><table><tr><th>Câu</th><th>Nội dung</th><th class="n">Đúng/Đã trả lời</th></tr>${(S.qstats || []).map(x => `<tr><td>${x.n}</td><td>${esc(x.text)}</td><td class="n">${x.correct}/${x.answered}</td></tr>`).join('')}</table></div>`;
   }
-  A.innerHTML = head + `<div class="status">PIN ${esc(S.pin)} · ${esc(S.level)} · ${S.players.length} học sinh</div>` + ctrl + main + netNote();
+  A.innerHTML = head + `<div class="status">${esc(curRoomLabel())} · ${S.players.length} học sinh</div>` + ctrl + main + netNote();
   if (st === 'ended' && !renderTeacher.fx) { renderTeacher.fx = true; confetti(); }
 }
 
@@ -371,12 +400,12 @@ async function guarded(fn) {
   busy = false; render();
 }
 function enterRoom(p) { pin = String(p); connectMqtt(); }
-function leave() { closeMqtt(); S = null; P = null; pin = ''; mine = null; err = ''; info = ''; mode = null; autoIdx = -1; QP.delete('pin'); loadHall(hallLevel); }
+function leave() { closeMqtt(); S = null; P = null; pin = ''; mine = null; err = ''; info = ''; mode = null; autoIdx = -1; joinSel = null; linkRoom = ''; loadHall(hallLevel); }
 async function loadRooms() { const r = await api({ action: 'rooms', admin }); if (r.ok) { rooms = r.rooms; sheetUrl = r.sheetUrl || sheetUrl; } }
 
 document.addEventListener('click', ev => {
   const t = ev.target.closest('button'); if (!t) return;
-  if (t.id === 'm-st') { mode = 'student'; render(); }
+  if (t.id === 'm-st') { mode = 'student'; openRooms = null; render(); loadOpenRooms(); }
   else if (t.id === 'm-gv') { mode = 'teacher'; render(); }
   else if (t.dataset.hl) { loadHall(t.dataset.hl); render(); }
   else if (t.id === 'home') { leave(); render(); }
@@ -389,15 +418,18 @@ document.addEventListener('click', ev => {
     myName = j.name;
   });
   else if (t.id === 'again') guarded(async () => { autoIdx = -1; const j = await api({ action: 'solo_start', name: myName, level: soloLevel, fresh: true }); if (!j.ok) err = j.error; });
-  else if (t.id === 'go') guarded(async () => {
-    const nm = $('#nm').value.trim(), pn = $('#pn').value.trim();
+  else if (t.dataset.room) { joinSel = (openRooms || []).find(x => x.pin === t.dataset.room) || null; err = ''; render(); }
+  else if (t.id === 'join-cancel') { joinSel = null; err = ''; render(); }
+  else if (t.id === 'rl-reload') { openRooms = null; paintRooms(); loadOpenRooms(); }
+  else if (t.id === 'join-ok') guarded(async () => {
+    const nm = $('#nm').value.trim(), code = joinSel.hasCode ? $('#jc').value.trim() : '';
     if (!nm) { err = 'Em hãy nhập tên gọi'; return; }
-    if (!/^\d{4}$/.test(pn)) { err = 'Mã PIN gồm 4 chữ số'; return; }
-    myName = nm; pin = pn;
-    const j = await api({ action: 'join', pin: pn, name: nm });
+    if (joinSel.hasCode && !/^\d{4}$/.test(code)) { err = 'Hãy nhập mã PIN gồm 4 chữ số'; return; }
+    myName = nm; pin = joinSel.pin;
+    const j = await api({ action: 'join', pin, name: nm, code });
     if (!j.ok) { err = j.error; S = null; pin = ''; return; }
-    myName = j.name; localStorage.setItem('rcv_name', myName); localStorage.setItem('rcv_pin', pn);
-    enterRoom(pn); signal('join');
+    myName = j.name; localStorage.setItem('rcv_name', myName); joinSel = null;
+    enterRoom(pin); signal('join');
   });
   else if (t.dataset.c) guarded(async () => {
     if (P) {
@@ -420,7 +452,7 @@ document.addEventListener('click', ev => {
     info = '';
     const j = await api({ action: 'create', admin, level: $('#lv').value, pin: $('#cpin').value.trim() });
     if (!j.ok) { err = j.error; return; }
-    S = null; renderTeacher.fx = false; await loadRooms(); info = '✅ Đã tạo phòng PIN ' + j.pin;
+    S = null; renderTeacher.fx = false; await loadRooms(); info = '✅ Đã tạo phòng' + (j.code ? ' (PIN ' + j.code + ')' : ' (không cần PIN)');
   });
   else if (t.id === 'reload') guarded(async () => { await loadRooms(); });
   else if (t.id === 'back-rooms') guarded(async () => { closeMqtt(); S = null; pin = ''; await loadRooms(); });
@@ -448,6 +480,8 @@ document.addEventListener('click', ev => {
   }
 });
 
+setInterval(() => { if (mode === 'student' && !S && !P && !joinSel && !document.hidden) loadOpenRooms(); }, 8000);
+
 /* ---------- boot ---------- */
 (async function boot() {
   if (mode === 'teacher') {
@@ -461,6 +495,7 @@ document.addEventListener('click', ev => {
   }
   render();
   if (!mode) loadHall(hallLevel);
+  if (mode === 'student') loadOpenRooms();
 })();
 </script>
 </body>

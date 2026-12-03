@@ -1,7 +1,7 @@
 // Rung chuông vàng – Toán lớp 3. Backend: Apps Script Web App gắn với Google Sheet.
 var SH = {
   Questions: ['ID', 'Level', 'Question', 'A', 'B', 'C', 'D', 'Correct', 'Explain'],
-  Rooms: ['PIN', 'Level', 'Status', 'QIndex', 'QuestionIds', 'StartTime', 'Created', 'Updated', 'LbQ'],
+  Rooms: ['PIN', 'Level', 'Status', 'QIndex', 'QuestionIds', 'StartTime', 'Created', 'Updated', 'LbQ', 'Code'],
   Players: ['PIN', 'Name', 'Score', 'LastQ', 'LastChoice', 'LastPoints', 'LastCorrect', 'Joined'],
   Answers: ['PIN', 'Name', 'QIndex', 'QID', 'Choice', 'Correct', 'Points', 'ElapsedMs', 'Time'],
   Leaderboard: ['PIN', 'Rank', 'Name', 'Score', 'Updated'],
@@ -17,7 +17,7 @@ function ss_() { return SpreadsheetApp.getActive(); }
 
 function ensureSheets_() {
   var cache = CacheService.getScriptCache();
-  if (cache.get('init3')) return;
+  if (cache.get('init4')) return;
   var ss = ss_();
   Object.keys(SH).forEach(function (name) {
     var sh = ss.getSheetByName(name);
@@ -33,7 +33,7 @@ function ensureSheets_() {
   if (def && ss.getSheets().length > 1 && def.getLastRow() === 0) ss.deleteSheet(def);
   ss.getSheetByName('Rooms').getRange(1, 1, 1, SH.Rooms.length).setValues([SH.Rooms]);
   ss.getSheetByName('Practice').getRange(1, 1, 1, SH.Practice.length).setValues([SH.Practice]);
-  cache.put('init3', '1', 21600);
+  cache.put('init4', '1', 21600);
 }
 
 function rows_(name) {
@@ -65,7 +65,7 @@ function roomRow_(pin) {
   for (var i = 0; i < rs.length; i++) {
     if (pinStr_(rs[i][0]) === pin) {
       var r = rs[i];
-      return { row: i + 2, pin: pin, level: r[1], status: r[2], qIndex: Number(r[3]), ids: JSON.parse(r[4]), start: Number(r[5]), lbq: Number(r[8]) || 0 };
+      return { row: i + 2, pin: pin, level: r[1], status: r[2], qIndex: Number(r[3]), ids: JSON.parse(r[4]), start: Number(r[5]), lbq: Number(r[8]) || 0, code: String(r[9] === undefined || r[9] === '' ? '' : r[9]) };
     }
   }
   return null;
@@ -170,6 +170,7 @@ function doGet(e) {
     ensureSheets_();
     var p = e.parameter || {};
     if (p.ping) return json_({ ok: true, now: Date.now() });
+    if (p.rooms) return json_({ ok: true, now: Date.now(), rooms: openRooms_() });
     if (p.hall) return json_({ ok: true, level: p.level, hall: hall_(String(p.level)) });
     if (p.solo) {
       var rec = soloFind_(p.name || '', p.level || '', false);
@@ -223,10 +224,21 @@ function rooms_(d) {
   var rs = rows_('Rooms').map(function (r) {
     var room = { status: r[2], start: Number(r[5]), ids: JSON.parse(r[4]) };
     var ph = timeline_(room, now).phase;
-    return { pin: pinStr_(r[0]), level: r[1], status: ph, created: Number(r[6]) };
+    return { pin: pinStr_(r[0]), code: String(r[9] === undefined ? '' : r[9]), level: r[1], status: ph, created: Number(r[6]) };
   });
   rs.sort(function (a, b) { return b.created - a.created; });
   return { ok: true, rooms: rs.slice(0, 30), sheetUrl: ss_().getUrl() };
+}
+
+// Public list of joinable rooms (the optional room PIN is never exposed, only whether one is needed).
+function openRooms_() {
+  var now = Date.now(), cnt = {};
+  rows_('Players').forEach(function (r) { var k = pinStr_(r[0]); cnt[k] = (cnt[k] || 0) + 1; });
+  return rows_('Rooms').map(function (r) {
+    var ph = timeline_({ status: r[2], start: Number(r[5]), ids: JSON.parse(r[4]) }, now).phase;
+    return { pin: pinStr_(r[0]), level: String(r[1]), status: ph, hasCode: String(r[9] === undefined ? '' : r[9]) !== '', created: Number(r[6]), players: cnt[pinStr_(r[0])] || 0 };
+  }).filter(function (x) { return x.status !== 'ended'; })
+    .sort(function (a, b) { return b.created - a.created; }).slice(0, 20);
 }
 
 function shuffle_(a) {
@@ -249,19 +261,15 @@ function create_(d) {
   if (!isAdmin_(d)) return deny_();
   var ids = pickIds_(d.level, false);
   if (!ids.length) throw new Error('Chưa có câu hỏi');
+  var code = String(d.pin || '').trim();       // optional room PIN; empty = anyone may join from the list
+  if (code && !/^\d{4}$/.test(code)) return { ok: false, error: 'PIN phải gồm đúng 4 chữ số (hoặc để trống)' };
   var used = {}; rows_('Rooms').forEach(function (r) { used[pinStr_(r[0])] = 1; });
-  var pin = String(d.pin || '').trim();
-  if (pin) {                                  // optional custom PIN
-    if (!/^\d{4}$/.test(pin)) return { ok: false, error: 'PIN phải gồm đúng 4 chữ số (hoặc để trống)' };
-    if (used[pin]) return { ok: false, error: 'PIN ' + pin + ' đã có phòng, hãy chọn PIN khác' };
-  } else {
-    do { pin = pinStr_(1000 + Math.floor(Math.random() * 9000)); } while (used[pin]);
-  }
+  var id; do { id = pinStr_(1000 + Math.floor(Math.random() * 9000)); } while (used[id]);   // internal room id, not a PIN
   var now = Date.now();
   var sh = ss_().getSheetByName('Rooms');
-  sh.getRange(sh.getLastRow() + 1, 1, 1, 1).setNumberFormat('@');
-  sh.appendRow([pin, d.level, 'lobby', -1, JSON.stringify(ids), 0, now, now, 0]);
-  return { ok: true, pin: pin, state: state_(pin) };
+  sh.getRange(sh.getLastRow() + 1, 1, 1, 10).setNumberFormat('@');
+  sh.appendRow([id, d.level, 'lobby', -1, JSON.stringify(ids), 0, now, now, 0, code]);
+  return { ok: true, pin: id, code: code, state: state_(id) };
 }
 
 function saveRoom_(room) {
@@ -375,7 +383,8 @@ function dump_(d) {
 function join_(d) {
   var pin = pinStr_(d.pin), name = String(d.name || '').trim().replace(/\s+/g, ' ').slice(0, 20);
   if (!name) return { ok: false, error: 'Hãy nhập tên gọi' };
-  var room = roomRow_(pin); if (!room) return { ok: false, error: 'Mã PIN không đúng' };
+  var room = roomRow_(pin); if (!room) return { ok: false, error: 'Không tìm thấy phòng' };
+  if (room.code && String(d.code || '').trim() !== room.code) return { ok: false, error: 'Sai mã PIN của phòng' };
   var sh = ss_().getSheetByName('Players'), rs = rows_('Players');
   var found = false;
   for (var i = 0; i < rs.length; i++) {

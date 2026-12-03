@@ -259,7 +259,8 @@ const backBtn = `<button class="link" id="home">← Trang chính</button>`;
 const netNote = () => `<div class="status">${mqOK ? '🟢 Trực tiếp' : '🟠 Đang dùng chế độ dự phòng (tự cập nhật 5 giây)'}${err ? ' · ' + esc(err) : ''}</div>`;
 const optsHtml = (q, picked, locked) => `<div class="opts">${q.opts.map((o, i) => { const L = 'ABCD'[i];
   return `<button class="opt o${L} ${picked ? (picked === L ? 'pick' : 'dim') : ''}" data-c="${L}" ${locked ? 'disabled' : ''}><b>${L}</b><span>${esc(o)}</span></button>`; }).join('')}</div>`;
-const savedName = () => localStorage.getItem('rcv_name') || '';
+let draftName = '';
+const savedName = () => draftName || localStorage.getItem('rcv_name') || '';
 const ackHtml = `<div class="big-msg" style="color:#2f7de1">✅ Đã ghi nhận đáp án!</div><p class="muted" style="text-align:center">Kết quả đúng/sai sẽ có sau khi kết thúc.</p>`;
 
 /* ---------- HOME ---------- */
@@ -412,7 +413,7 @@ document.addEventListener('click', ev => {
   else if (t.id === 'pr') guarded(async () => {
     const nm = $('#nm').value.trim();
     if (!nm) { err = 'Em hãy nhập tên gọi'; return; }
-    myName = nm; soloLevel = $('#plv').value; localStorage.setItem('rcv_name', nm); autoIdx = -1;
+    myName = nm; draftName = nm; soloLevel = $('#plv').value; localStorage.setItem('rcv_name', nm); autoIdx = -1;
     const j = await api({ action: 'solo_start', name: nm, level: soloLevel });
     if (!j.ok) { err = j.error; return; }
     myName = j.name;
@@ -425,7 +426,7 @@ document.addEventListener('click', ev => {
     const nm = $('#nm').value.trim(), code = joinSel.hasCode ? $('#jc').value.trim() : '';
     if (!nm) { err = 'Em hãy nhập tên gọi'; return; }
     if (joinSel.hasCode && !/^\d{4}$/.test(code)) { err = 'Hãy nhập mã PIN gồm 4 chữ số'; return; }
-    myName = nm; pin = joinSel.pin;
+    myName = nm; draftName = nm; pin = joinSel.pin;
     const j = await api({ action: 'join', pin, name: nm, code });
     if (!j.ok) { err = j.error; S = null; pin = ''; return; }
     myName = j.name; localStorage.setItem('rcv_name', myName); joinSel = null;

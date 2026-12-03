@@ -401,7 +401,7 @@ document.addEventListener('click', ev => {
   });
   else if (t.dataset.c) guarded(async () => {
     if (P) {
-      const j = await api({ action: 'solo_answer', name: myName, level: soloLevel, choice: t.dataset.c });
+      const j = await api({ action: 'solo_answer', name: myName, level: soloLevel, choice: t.dataset.c, advance: true });
       if (!j.ok) err = j.error;
       return;
     }

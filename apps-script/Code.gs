@@ -476,6 +476,7 @@ function soloAnswer_(d) {
   sh.getRange(rec.row, 6).setValue(Number(r[5]) + pts);
   sh.getRange(rec.row, 8, 1, 3).setValues([[choice, pts, ok]]);
   sh.getRange(rec.row, 11, 1, 2).setValues([[now, JSON.stringify(log)]]);
+  if (d.advance) return soloNext_(d);        // answered -> straight to the next question in the same call
   return { ok: true, state: soloView_(soloFind_(d.name, level, true), Date.now()) };   // result hidden until the end
 }
 
